@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing and Scam Website Detector</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <style>
+        /* Detector button styles */
+        .detector-options {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        .detector-btn {
+            padding: 12px 20px;
+            background-color: #4a6fa5;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            flex: 1;
+            min-width: 200px;
+        }
+
+        .detector-btn:hover {
+            background-color: #3a5a80;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+
+        .detector-btn.active {
+            background-color: #2c5282;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* Input group (shared for both modes) */
+        .input-group {
+            display: flex;
+            align-items: center;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            overflow: hidden;
+            background: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        .input-group input {
+            flex: 1;
+            padding: 12px 15px;
+            border: none;
+            outline: none;
+            font-size: 16px;
+        }
+
+        .input-group button {
+            padding: 12px 20px;
+            background-color: #4a6fa5;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            border-radius: 0; /* flush with input */
+        }
+
+        .input-group button:hover {
+            background-color: #3a5a80;
+        }
+
+        /* Sections */
+        .freelancer-section {
+            background-color: #f0f7ff;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 30px;
+            border-left: 4px solid #4a6fa5;
+        }
+
+        .freelancer-section h3 {
+            color: #2c5282;
+            margin-top: 0;
+        }
+
+        .freelancer-tips {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .tip-card {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .tip-card h4 {
+            margin-top: 0;
+            color: #2c5282;
+        }
+
+        .detector-mode {
+            display: none;
+        }
+
+        .detector-mode.active {
+            display: block;
+        }
+
+        .mode-description {
+            margin-bottom: 15px;
+            color: #555;
+            font-style: italic;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Phishing and Scam Website Detector</h1>
+            <p>Protect yourself from malicious websites</p>
+        </header>
+
+        <main>
+            <div class="scan-section">
+                <h2>Scan a URL</h2>
+
+                <div class="detector-options">
+                    <button id="phishingDetectorBtn" class="detector-btn active">Phishing Website Detector</button>
+                    <button id="scamDetectorBtn" class="detector-btn">Scam or Legit Website Detector</button>
+                </div>
+
+                <!-- Phishing Detector -->
+                <div id="phishingMode" class="detector-mode active">
+                    <div class="mode-description">
+                        <p>Detects phishing attempts that try to steal your personal information.</p>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="urlInput" placeholder="Enter URL to scan (e.g., https://example.com)">
+                        <button id="scanBtn">Scan</button>
+                    </div>
+                </div>
+
+                <!-- Scam Detector -->
+                <div id="scamMode" class="detector-mode">
+                    <div class="mode-description">
+                        <p>Specifically designed to help freelancers identify scam job offers and client websites.</p>
+                    </div>
+                    <div class="input-group">
+                        <input type="text" id="scamUrlInput" placeholder="Enter client website or job posting URL">
+                        <button id="scamScanBtn">Scan</button>
+                    </div>
+                </div>
+
+                <div id="loading" class="loading hidden">
+                    <div class="spinner"></div>
+                    <p>Analyzing URL...</p>
+                </div>
+                <div id="result" class="result hidden"></div>
+            </div>
+
+            <div class="freelancer-section">
+                <h3>Freelancer Protection Guide</h3>
+                <p>As a freelancer, you're particularly vulnerable to online scams. Our specialized detector checks for:</p>
+
+                <div class="freelancer-tips">
+                    <div class="tip-card">
+                        <h4>Fake Job Platforms</h4>
+                        <p>Identifies fraudulent freelancing websites that don't pay or steal your work.</p>
+                    </div>
+                    <div class="tip-card">
+                        <h4>Client Verification</h4>
+                        <p>Checks if client websites are legitimate businesses with proper online presence.</p>
+                    </div>
+                    <div class="tip-card">
+                        <h4>Payment Scams</h4>
+                        <p>Detects websites known for payment fraud or unrealistic payment promises.</p>
+                    </div>
+                    <div class="tip-card">
+                        <h4>Identity Theft</h4>
+                        <p>Identifies sites that may be collecting personal information for malicious purposes.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-section">
+                <h3>About This Tool</h3>
+                <p>This phishing detector uses machine learning to analyze website URLs and identify potential threats. It examines various features including domain characteristics, suspicious patterns, and URL structure.</p>
+
+                <div class="features">
+                    <h4>Features Detected:</h4>
+                    <ul>
+                        <li>URL length and structure analysis</li>
+                        <li>Domain and subdomain characteristics</li>
+                        <li>Suspicious keywords and patterns</li>
+                        <li>IP address usage detection</li>
+                        <li>TLD (Top-Level Domain) analysis</li>
+                    </ul>
+                </div>
+
+                <div class="api-info">
+                    <h4>API Access</h4>
+                    <p>For research purposes, API access will be available in the future.</p>
+                    <code>GET /api/scan?url=YOUR_URL_HERE</code>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>For research and educational purposes only</p>
+        </footer>
+    </div>
+
+   
+    <script>
+    // Toggle between phishing and scam detector modes
+    document.getElementById('phishingDetectorBtn').addEventListener('click', function() {
+        document.getElementById('phishingMode').classList.add('active');
+        document.getElementById('scamMode').classList.remove('active');
+        document.getElementById('phishingDetectorBtn').classList.add('active');
+        document.getElementById('scamDetectorBtn').classList.remove('active');
+    });
+
+    document.getElementById('scamDetectorBtn').addEventListener('click', function() {
+        document.getElementById('scamMode').classList.add('active');
+        document.getElementById('phishingMode').classList.remove('active');
+        document.getElementById('scamDetectorBtn').classList.add('active');
+        document.getElementById('phishingDetectorBtn').classList.remove('active');
+    });
+
+    // Add event listeners for both scan buttons
+    document.getElementById('scanBtn').addEventListener('click', function() {
+        const url = document.getElementById('urlInput').value.trim();
+        if (url) {
+            scanUrl(url, 'phishing');
+        } else {
+            alert('Please enter a URL to scan');
+        }
+    });
+
+    document.getElementById('scamScanBtn').addEventListener('click', function() {
+        const url = document.getElementById('scamUrlInput').value.trim();
+        if (url) {
+            scanUrl(url, 'scam');
+        } else {
+            alert('Please enter a URL to scan');
+        }
+    });
+
+    // Enter key support for both inputs
+    document.getElementById('urlInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            document.getElementById('scanBtn').click();
+        }
+    });
+
+    document.getElementById('scamUrlInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            document.getElementById('scamScanBtn').click();
+        }
+    });
+
+    function scanUrl(url, mode = 'phishing') {
+        console.log(`Scanning URL in ${mode} mode: ${url}`);
+        
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        
+        // Show loading, hide previous results
+        loading.classList.remove('hidden');
+        result.classList.add('hidden');
+        result.innerHTML = '';
+
+        // Make API call to backend
+        fetch('/scan', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ url: url })
+        })
+        .then(response => response.json())
+        .then(data => {
+            loading.classList.add('hidden');
+            result.classList.remove('hidden');
+            
+            if (data.error) {
+                result.innerHTML = `
+                    <div class="error">
+                        <h3>Error</h3>
+                        <p>${data.error}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Display results based on prediction
+            const isPhishing = data.is_phishing;
+            const probability = (data.probability * 100).toFixed(2);
+            const confidence = data.confidence;
+            
+            let resultHTML = `
+                <div class="result-card ${isPhishing ? 'phishing' : 'legitimate'}">
+                    <h3>Scan Results for: ${data.url}</h3>
+                    <div class="status ${isPhishing ? 'phishing-status' : 'legitimate-status'}">
+                        ${isPhishing ? '🚨 PHISHING WEBSITE' : '✅ LEGITIMATE WEBSITE'}
+                    </div>
+                    <div class="details">
+                        <p><strong>Confidence:</strong> ${confidence} (${probability}%)</p>
+                        <p><strong>Model Used:</strong> ${data.model_used}</p>
+            `;
+
+            // Add threat intelligence info
+            if (data.in_threat_feed) {
+                resultHTML += `
+                    <div class="threat-warning">
+                        <p>⚠️ <strong>Threat Intelligence:</strong> Found in ${data.threat_sources.join(', ')} database</p>
+                    </div>
+                `;
+            }
+
+            // Add trusted subdomain info
+            if (data.trusted_subdomain) {
+                resultHTML += `
+                    <div class="trusted-info">
+                        <p>✅ <strong>Trusted Platform:</strong> ${data.subdomain_provider}</p>
+                    </div>
+                `;
+            }
+
+            // Add special message if available
+            if (data.special_message) {
+                resultHTML += `
+                    <div class="special-message">
+                        <p>${data.special_message}</p>
+                    </div>
+                `;
+            }
+
+            // Add mode-specific advice
+            if (mode === 'scam') {
+                resultHTML += `
+                    <div class="freelancer-advice">
+                        <h4>Freelancer Advice:</h4>
+                        ${isPhishing ? 
+                            '<p>⚠️ This appears to be a scam website. Avoid sharing personal information or accepting jobs from this source.</p>' :
+                            '<p>✅ This website appears legitimate. Still exercise caution and verify client identity through multiple channels.</p>'
+                        }
+                    </div>
+                `;
+            }
+
+            resultHTML += `
+                    </div>
+                </div>
+            `;
+
+            result.innerHTML = resultHTML;
+        })
+        .catch(error => {
+            loading.classList.add('hidden');
+            result.classList.remove('hidden');
+            result.innerHTML = `
+                <div class="error">
+                    <h3>Error</h3>
+                    <p>Failed to scan URL: ${error.message}</p>
+                </div>
+            `;
+        });
+    }
+</script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+
+</body>
+</html>
