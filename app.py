@@ -193,68 +193,6 @@ def is_suspicious_heuristic(url):
     
     return False
 
-def hybrid_scan_url(url, features):
-    """Hybrid scanning: Google Safe Browsing + ML fallback + Heuristic"""
-    print(f"🔍 Scanning: {url}")
-    results = {
-        'google_safe_browsing': None,
-        'ml_prediction': None,
-        'final_verdict': None,
-        'confidence': None,
-        'scan_method': None,
-        'threat_types': []
-    }
-    
-    # Check heuristic first - if suspicious, mark as phishing immediately
-    heuristic_result = is_suspicious_heuristic(url)
-    if heuristic_result:
-        print(f"🔍 Heuristic detection flagged as suspicious: {url}")
-        results['final_verdict'] = True  # Phishing
-        results['confidence'] = 'High'
-        results['scan_method'] = 'heuristic'
-        return results
-    
-    # Method 1: Try Google Safe Browsing first (with timeout)
-    try:
-        google_result = check_google_safe_browsing(url)
-        results['google_safe_browsing'] = google_result
-        print(f"🔍 Google Safe Browsing result: {google_result}")
-        if google_result.get('is_threat'):
-            results['final_verdict'] = True  # Phishing
-            results['confidence'] = 'Very High'
-            results['scan_method'] = 'google_safe_browsing'
-            results['threat_types'] = google_result.get('threat_types', [])
-            return results
-            
-    except Exception as e:
-        print(f"Google Safe Browsing exception: {e}")
-        results['google_safe_browsing'] = {'error': str(e), 'is_threat': False, 'success': False}
-    
-    # Method 2: Fallback to ML model
-    ml_results = hybrid_prediction(url, features)
-    
-    if 'ensemble' in ml_results:
-        ml_result = ml_results['ensemble']
-        results['ml_prediction'] = ml_result
-        results['final_verdict'] = bool(ml_result['prediction'])
-        results['confidence'] = ml_result['confidence']
-        results['scan_method'] = 'ml_model'
-        results['probability'] = ml_result['probability']
-    elif 'original' in ml_results:
-        ml_result = ml_results['original']
-        results['ml_prediction'] = ml_result
-        results['final_verdict'] = bool(ml_result['prediction'])
-        results['confidence'] = ml_result['confidence']
-        results['scan_method'] = 'ml_model'
-        results['probability'] = ml_result['probability']
-    else:
-        # If both fail, use basic heuristic as final fallback
-        results['final_verdict'] = is_suspicious_heuristic(url)
-        results['confidence'] = 'Medium'
-        results['scan_method'] = 'heuristic_fallback'
-    
-    return results
-    
 def extract_basic_url_features(url):
     """Extract basic features from URL for real-time prediction"""
     features = {}
@@ -330,6 +268,208 @@ def is_trusted_subdomain(url):
     except:
         return False, None
 
+def get_confidence_label(probability, predicted_class):
+    """Convert probability to meaningful confidence labels"""
+    if predicted_class == "legitimate":
+        if probability > 0.8:
+            return "✅ HIGH CONFIDENCE - LEGITIMATE"
+        elif probability > 0.6:
+            return "✅ MODERATE CONFIDENCE - LEGITIMATE" 
+        elif probability > 0.4:
+            return "⚠️ LOW CONFIDENCE - LIKELY LEGITIMATE"
+        else:
+            return "🔶 VERY LOW CONFIDENCE - VERIFY MANUALLY"
+    else:  # phishing
+        if probability > 0.8:
+            return "🚨 HIGH CONFIDENCE - PHISHING"
+        elif probability > 0.6:
+            return "⚠️ MODERATE CONFIDENCE - LIKELY PHISHING"
+        else:
+            return "🟡 SUSPICIOUS - FURTHER ANALYSIS NEEDED"
+
+def hybrid_prediction(url, features):
+    """Make prediction using both models with fallback - IMPROVED VERSION"""
+    results = {}
+    
+    # Try ensemble model first
+    if 'ensemble' in models_loaded:
+        try:
+            feature_vector = []
+            for feature_name in feature_names['ensemble']:
+                feature_vector.append(features.get(feature_name, 0))
+            
+            prediction = models_loaded['ensemble'].predict([feature_vector])[0]
+            probabilities = models_loaded['ensemble'].predict_proba([feature_vector])[0]
+            
+            # Get probability for the predicted class
+            probability = probabilities[prediction]
+            
+            # Use the new confidence label system
+            class_label = "phishing" if prediction == 1 else "legitimate"
+            confidence = get_confidence_label(probability, class_label)
+                
+            results['ensemble'] = {
+                'prediction': prediction,
+                'probability': float(probability),  # Convert to native Python float
+                'confidence': confidence,
+                'class_label': class_label
+            }
+            print(f"🔍 Ensemble model: {class_label} with probability {probability:.2%} -> {confidence}")
+            
+        except Exception as e:
+            print(f"Ensemble model error: {e}")
+    
+    # Fallback to original model
+    if 'original' in models_loaded and not results.get('ensemble'):
+        try:
+            feature_vector = []
+            for feature_name in feature_names['original']:
+                feature_vector.append(features.get(feature_name, 0))
+            
+            prediction = models_loaded['original'].predict([feature_vector])[0]
+            probabilities = models_loaded['original'].predict_proba([feature_vector])[0]
+            
+            # Get probability for the predicted class
+            probability = probabilities[prediction]
+            
+            # Use the new confidence label system
+            class_label = "phishing" if prediction == 1 else "legitimate"
+            confidence = get_confidence_label(probability, class_label)
+                
+            results['original'] = {
+                'prediction': prediction,
+                'probability': float(probability),  # Convert to native Python float
+                'confidence': confidence,
+                'class_label': class_label
+            }
+            print(f"🔍 Original model: {class_label} with probability {probability:.2%} -> {confidence}")
+            
+        except Exception as e:
+            print(f"Original model error: {e}")
+    
+    return results
+
+def debug_model_prediction(url):
+    """Debug function to understand model predictions"""
+    print(f"\n🔧 DEBUGGING PREDICTION FOR: {url}")
+    
+    features = extract_basic_url_features(url)
+    print(f"📊 Features extracted: {len(features)} features")
+    
+    # Show some key features
+    key_features = ['url_len', 'nb_dots', 'nb_hyphens', 'length_hostname', 'nb_subdomains']
+    for kf in key_features:
+        print(f"   {kf}: {features.get(kf, 'N/A')}")
+    
+    # Test both models if available
+    if 'ensemble' in models_loaded:
+        try:
+            feature_vector = []
+            for feature_name in feature_names['ensemble']:
+                feature_vector.append(features.get(feature_name, 0))
+            
+            prediction = models_loaded['ensemble'].predict([feature_vector])[0]
+            probabilities = models_loaded['ensemble'].predict_proba([feature_vector])[0]
+            
+            print(f"🎯 Ensemble Model:")
+            print(f"   Prediction: {prediction} ({'phishing' if prediction == 1 else 'legitimate'})")
+            print(f"   Probabilities: [legitimate: {probabilities[0]:.2%}, phishing: {probabilities[1]:.2%}]")
+            
+        except Exception as e:
+            print(f"❌ Ensemble model debug error: {e}")
+    
+    if 'original' in models_loaded:
+        try:
+            feature_vector = []
+            for feature_name in feature_names['original']:
+                feature_vector.append(features.get(feature_name, 0))
+            
+            prediction = models_loaded['original'].predict([feature_vector])[0]
+            probabilities = models_loaded['original'].predict_proba([feature_vector])[0]
+            
+            print(f"🎯 Original Model:")
+            print(f"   Prediction: {prediction} ({'phishing' if prediction == 1 else 'legitimate'})")
+            print(f"   Probabilities: [legitimate: {probabilities[0]:.2%}, phishing: {probabilities[1]:.2%}]")
+            
+        except Exception as e:
+            print(f"❌ Original model debug error: {e}")
+    
+    print("🔧 DEBUG COMPLETE\n")
+
+def hybrid_scan_url(url, features):
+    """Hybrid scanning: Google Safe Browsing + ML fallback + Heuristic - IMPROVED"""
+    print(f"🔍 Scanning: {url}")
+    results = {
+        'google_safe_browsing': None,
+        'ml_prediction': None,
+        'final_verdict': None,
+        'confidence': None,
+        'scan_method': None,
+        'threat_types': [],
+        'probability': None,
+        'class_label': None
+    }
+    
+    # Check heuristic first - if suspicious, mark as phishing immediately
+    heuristic_result = is_suspicious_heuristic(url)
+    if heuristic_result:
+        print(f"🔍 Heuristic detection flagged as suspicious: {url}")
+        results['final_verdict'] = True  # Phishing
+        results['confidence'] = "🚨 HIGH CONFIDENCE - PHISHING (Heuristic)"
+        results['scan_method'] = 'heuristic'
+        results['probability'] = 0.85  # Estimated high confidence for heuristic
+        results['class_label'] = 'phishing'
+        return results
+    
+    # Method 1: Try Google Safe Browsing first (with timeout)
+    try:
+        google_result = check_google_safe_browsing(url)
+        results['google_safe_browsing'] = google_result
+        print(f"🔍 Google Safe Browsing result: {google_result}")
+        if google_result.get('is_threat'):
+            results['final_verdict'] = True  # Phishing
+            results['confidence'] = "🚨 VERY HIGH CONFIDENCE - PHISHING (Google Safe Browsing)"
+            results['scan_method'] = 'google_safe_browsing'
+            results['threat_types'] = google_result.get('threat_types', [])
+            results['probability'] = 0.95  # Very high confidence for Google
+            results['class_label'] = 'phishing'
+            return results
+            
+    except Exception as e:
+        print(f"Google Safe Browsing exception: {e}")
+        results['google_safe_browsing'] = {'error': str(e), 'is_threat': False, 'success': False}
+    
+    # Method 2: Fallback to ML model
+    ml_results = hybrid_prediction(url, features)
+    
+    if 'ensemble' in ml_results:
+        ml_result = ml_results['ensemble']
+        results['ml_prediction'] = ml_result
+        results['final_verdict'] = bool(ml_result['prediction'])
+        results['confidence'] = ml_result['confidence']
+        results['scan_method'] = 'ml_model'
+        results['probability'] = ml_result['probability']
+        results['class_label'] = ml_result['class_label']
+        results['model_used'] = 'ensemble'
+    elif 'original' in ml_results:
+        ml_result = ml_results['original']
+        results['ml_prediction'] = ml_result
+        results['final_verdict'] = bool(ml_result['prediction'])
+        results['confidence'] = ml_result['confidence']
+        results['scan_method'] = 'ml_model'
+        results['probability'] = ml_result['probability']
+        results['class_label'] = ml_result['class_label']
+        results['model_used'] = 'original'
+    else:
+        # If both fail, use basic heuristic as final fallback
+        results['final_verdict'] = is_suspicious_heuristic(url)
+        results['confidence'] = "🟡 MEDIUM CONFIDENCE - HEURISTIC FALLBACK"
+        results['scan_method'] = 'heuristic_fallback'
+        results['probability'] = 0.5
+        results['class_label'] = 'phishing' if results['final_verdict'] else 'legitimate'
+    
+    return results
+
 # Load both models
 MODEL_PATHS = {
     'original': 'models/phishing_model.pkl',
@@ -360,76 +500,13 @@ if os.path.exists(MODEL_PATHS['ensemble']):
         threat_intelligence = model_data.get('threat_intelligence', {})
         print("✓ Ensemble model loaded")
         print("✓ Threat intelligence loaded")
+        # After model loading, test the debug function
+        print("🧪 Testing debug function with x.com...")
+        debug_model_prediction("https://x.com")
     except Exception as e:
         print(f"❌ Error loading ensemble model: {e}")
 else:
     print("ℹ️  Ensemble model not found. Using original model only.")
-
-def hybrid_prediction(url, features):
-    """Make prediction using both models with fallback"""
-    results = {}
-    
-    # Try ensemble model first
-    if 'ensemble' in models_loaded:
-        try:
-            feature_vector = []
-            for feature_name in feature_names['ensemble']:
-                feature_vector.append(features.get(feature_name, 0))
-            
-            prediction = models_loaded['ensemble'].predict([feature_vector])[0]
-            probability = models_loaded['ensemble'].predict_proba([feature_vector])[0][1]
-            
-            # Adjust confidence based on probability
-            if probability > 0.8:
-                confidence = 'Very High'
-            elif probability > 0.7:
-                confidence = 'High'
-            elif probability > 0.6:
-                confidence = 'Medium'
-            elif probability > 0.4:
-                confidence = 'Low'
-            else:
-                confidence = 'Very Low'
-                
-            results['ensemble'] = {
-                'prediction': prediction,
-                'probability': probability,
-                'confidence': confidence
-            }
-        except Exception as e:
-            print(f"Ensemble model error: {e}")
-    
-    # Fallback to original model
-    if 'original' in models_loaded:
-        try:
-            feature_vector = []
-            for feature_name in feature_names['original']:
-                feature_vector.append(features.get(feature_name, 0))
-            
-            prediction = models_loaded['original'].predict([feature_vector])[0]
-            probability = models_loaded['original'].predict_proba([feature_vector])[0][1]
-            
-            # Adjust confidence based on probability
-            if probability > 0.8:
-                confidence = 'Very High'
-            elif probability > 0.7:
-                confidence = 'High'
-            elif probability > 0.6:
-                confidence = 'Medium'
-            elif probability > 0.4:
-                confidence = 'Low'
-            else:
-                confidence = 'Very Low'
-                
-            results['original'] = {
-                'prediction': prediction,
-                'probability': probability,
-                'confidence': confidence
-            }
-        except Exception as e:
-            print(f"Original model error: {e}")
-    
-    return results
 
 @app.route('/')
 def index():
